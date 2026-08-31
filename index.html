@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=360, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Clima Goiânia - VNNox V3</title>
+
+  <style>
+    :root{
+      --bg1:#05070a;
+      --bg2:#111827;
+      --text:#ffffff;
+      --muted:#cfd8e3;
+      --accent:#ffd54a;
+      --cyan:#56d8ff;
+      --card:rgba(255,255,255,0.08);
+      --border:rgba(255,255,255,0.14);
+      --ok:#8df58d;
+      --warn:#ffd56a;
+      --error:#ff8b8b;
+    }
+
+    *{box-sizing:border-box}
+
+    html,body{
+      margin:0;
+      width:100%;
+      height:100%;
+      overflow:hidden;
+      background:#000;
+      font-family:Arial, Helvetica, sans-serif;
+    }
+
+    body{
+      display:flex;
+      align-items:flex-start;
+      justify-content:flex-start;
+    }
+
+    #screen{
+      width:360px;
+      height:720px;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(86,216,255,.16), transparent 28%),
+        linear-gradient(180deg,var(--bg2) 0%,var(--bg1) 100%);
+      color:var(--text);
+      padding:20px 18px 16px;
+      position:relative;
+      overflow:hidden;
+    }
+
+    .top{text-align:center;margin-bottom:8px}
+    .city{font-size:29px;line-height:1;font-weight:900;letter-spacing:1px;text-transform:uppercase}
+    .date{margin-top:7px;font-size:16px;font-weight:700;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+
+    .weather-main{display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .icon{font-size:88px;line-height:1;margin:2px 0 0;filter:drop-shadow(0 0 12px rgba(255,213,74,.20))}
+    .temp{font-size:92px;line-height:.95;font-weight:900;letter-spacing:-5px;color:var(--accent);text-shadow:0 0 12px rgba(255,213,74,.15)}
+    .desc{margin-top:7px;max-width:320px;min-height:50px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:1.05;font-weight:900;text-transform:uppercase}
+
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;min-height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 5px}
+    .label{font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+    .value{margin-top:5px;font-size:28px;line-height:1;font-weight:900;color:#fff}
+
+    .clock{margin-top:14px;text-align:center}
+    .time{font-size:46px;line-height:1;font-weight:900;color:var(--cyan);letter-spacing:1px}
+    .updated{margin-top:7px;font-size:12px;line-height:1.2;color:#b6c1cf;font-weight:700;text-transform:uppercase}
+    .status{margin-top:5px;text-align:center;font-size:11px;font-weight:700;min-height:14px}
+    .status.ok{color:var(--ok)}
+    .status.warn{color:var(--warn)}
+    .status.error{color:var(--error)}
+
+    .footer{position:absolute;left:10px;right:10px;bottom:6px;text-align:center;color:#7f8da0;font-size:9px;letter-spacing:.3px;text-transform:uppercase}
+  </style>
+</head>
+
+<body>
+  <main id="screen">
+    <section class="top">
+      <div class="city">GOIÂNIA</div>
+      <div class="date" id="date">--</div>
+    </section>
+
+    <section class="weather-main">
+      <div class="icon" id="icon">☀️</div>
+      <div class="temp" id="temp">--°</div>
+      <div class="desc" id="desc">CARREGANDO CLIMA...</div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="label">Sensação</div>
+        <div class="value" id="feels">--°</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Umidade</div>
+        <div class="value" id="humidity">--%</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Vento</div>
+        <div class="value" id="wind">-- km/h</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Pressão</div>
+        <div class="value" id="pressure">-- hPa</div>
+      </div>
+    </section>
+
+    <section class="clock">
+      <div class="time" id="time">--:--</div>
+      <div class="updated" id="updated">AGUARDANDO PRIMEIRA ATUALIZAÇÃO</div>
+      <div class="status warn" id="status">Conectando ao OpenWeather...</div>
+    </section>
+
+    <div class="footer">Atualização automática a cada 1 minuto • V3 anti-cache</div>
+  </main>
+
+  <script>
+    /*
+      ============================================================
+      VNNox + OpenWeather V3
+      ============================================================
+      TROQUE APENAS:
+      SUA_CHAVE_OPENWEATHER
+    */
+
+    const API_KEY = "7c7701a35ad98dbb1b3c43a6ca15360c";
+
+    // Goiânia - GO
+    const LAT = -16.6869;
+    const LON = -49.2648;
+
+    // Atualiza o clima a cada 1 minuto
+    const WEATHER_REFRESH_MS = 60 * 1000;
+
+    // Em caso de erro, tenta novamente em 30 segundos
+    const ERROR_RETRY_MS = 30 * 1000;
+
+    // Recarrega a página inteira a cada 60 minutos
+    // (não a cada minuto, para manter maior estabilidade no VNNox)
+    const FULL_PAGE_RELOAD_MS = 60 * 60 * 1000;
+
+    const FETCH_TIMEOUT_MS = 15000;
+
+    const $ = (id) => document.getElementById(id);
+
+    let refreshTimer = null;
+    let lastSuccessfulData = null;
+
+    function weatherEmoji(id, iconCode) {
+      const night = String(iconCode || "").endsWith("n");
+      if (id >= 200 && id < 300) return "⛈️";
+      if (id >= 300 && id < 400) return "🌦️";
+      if (id >= 500 && id < 600) return "🌧️";
+      if (id >= 600 && id < 700) return "❄️";
+      if (id >= 700 && id < 800) return "🌫️";
+      if (id === 800) return night ? "🌙" : "☀️";
+      if (id === 801) return night ? "☁️" : "🌤️";
+      if (id === 802) return "⛅";
+      if (id > 802) return "☁️";
+      return "🌡️";
+    }
+
+    function formatTime(date = new Date()) {
+      return new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(date);
+    }
+
+    function updateClock() {
+      const now = new Date();
+
+      $("time").textContent = formatTime(now);
+
+      $("date").textContent = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        weekday: "short",
+        day: "2-digit",
+        month: "short"
+      }).format(now).replace(/\./g, "").toUpperCase();
+    }
+
+    function renderWeather(data) {
+      const temp = Math.round(data.main.temp);
+      const feels = Math.round(data.main.feels_like);
+      const humidity = Math.round(data.main.humidity);
+      const pressure = Math.round(data.main.pressure);
+      const windKmh = Math.round((data.wind?.speed || 0) * 3.6);
+      const desc = (data.weather?.[0]?.description || "clima indisponível").toUpperCase();
+      const weatherId = data.weather?.[0]?.id || 0;
+      const iconCode = data.weather?.[0]?.icon || "";
+
+      $("temp").textContent = `${temp}°`;
+      $("feels").textContent = `${feels}°`;
+      $("humidity").textContent = `${humidity}%`;
+      $("pressure").textContent = `${pressure} hPa`;
+      $("wind").textContent = `${windKmh} km/h`;
+      $("desc").textContent = desc;
+      $("icon").textContent = weatherEmoji(weatherId, iconCode);
+    }
+
+    function scheduleNext(ms) {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(loadWeather, ms);
+    }
+
+    async function fetchWithTimeout(url, timeoutMs) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetch(url, {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache"
+          }
+        });
+        return response;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function loadWeather() {
+      if (!API_KEY || API_KEY === "SUA_CHAVE_OPENWEATHER") {
+        $("desc").textContent = "INSIRA SUA CHAVE OPENWEATHER";
+        $("status").textContent = "Edite a constante API_KEY no HTML.";
+        $("status").className = "status error";
+        return;
+      }
+
+      try {
+        $("status").textContent = "Atualizando dados...";
+        $("status").className = "status warn";
+
+        const antiCache = Date.now();
+        const random = Math.random().toString(36).slice(2);
+
+        const url =
+          `https://api.openweathermap.org/data/2.5/weather` +
+          `?lat=${LAT}` +
+          `&lon=${LON}` +
+          `&appid=${encodeURIComponent(API_KEY)}` +
+          `&units=metric` +
+          `&lang=pt_br` +
+          `&_=${antiCache}` +
+          `&r=${random}`;
+
+        const response = await fetchWithTimeout(url, FETCH_TIMEOUT_MS);
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        lastSuccessfulData = data;
+        renderWeather(data);
+
+        $("updated").textContent = `DADOS RECEBIDOS ÀS ${formatTime(new Date())}`;
+        $("status").textContent = "ONLINE • PRÓXIMA ATUALIZAÇÃO EM 1 MIN";
+        $("status").className = "status ok";
+
+        scheduleNext(WEATHER_REFRESH_MS);
+      } catch (error) {
+        console.error("Falha ao atualizar clima:", error);
+
+        if (lastSuccessfulData) {
+          renderWeather(lastSuccessfulData);
+          $("updated").textContent = "ÚLTIMO DADO VÁLIDO MANTIDO";
+        } else {
+          $("desc").textContent = "CLIMA TEMPORARIAMENTE INDISPONÍVEL";
+        }
+
+        $("status").textContent = "SEM ATUALIZAÇÃO • NOVA TENTATIVA EM 30 SEG";
+        $("status").className = "status error";
+
+        scheduleNext(ERROR_RETRY_MS);
+      }
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    loadWeather();
+
+    setTimeout(() => {
+      const base = window.location.href.split("#")[0].split("?")[0];
+      window.location.replace(base + "?reload=" + Date.now());
+    }, FULL_PAGE_RELOAD_MS);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) loadWeather();
+    });
+
+    window.addEventListener("focus", loadWeather);
+    window.addEventListener("online", loadWeather);
+  </script>
+</body>
+</html>
